@@ -3,98 +3,314 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>White Background Maker</title>
+<meta name="theme-color" content="#00aeef">
+<title>Sulaiman Print Background Remover</title>
+<meta name="description" content="Drop a photo and get it back on a clean white background, ready for print. Runs on your device, nothing is uploaded.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23000'/%3E%3Crect x='6' y='6' width='25' height='25' fill='%2300aeef'/%3E%3Crect x='33' y='6' width='25' height='25' fill='%23ec008c'/%3E%3Crect x='6' y='33' width='25' height='25' fill='%23ffe600'/%3E%3Crect x='33' y='33' width='25' height='25' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
 <style>
+  @property --ox { syntax: "<length>"; inherits: true; initial-value: 5px; }
+  @property --oy { syntax: "<length>"; inherits: true; initial-value: 5px; }
+
   :root {
-    --bg: #f6f7f9;
-    --card: #ffffff;
-    --text: #15181d;
-    --muted: #6b7280;
-    --accent: #2563eb;
-    --accent-dark: #1d4ed8;
-    --border: #d9dde3;
+    --cyan: #00aeef;
+    --magenta: #ec008c;
+    --yellow: #ffe600;
+    --black: #000;
+    --white: #fff;
+    --line: 5px;
+    --hard: 8px 8px 0 var(--black);
+    --display: "Bungee", "Impact", "Arial Black", sans-serif;
+    --body: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
   body {
     margin: 0;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg);
-    color: var(--text);
+    font-family: var(--body);
+    font-size: 1.05rem;
+    color: var(--black);
+    background-color: var(--cyan);
+    background-image: radial-gradient(circle, rgba(0,0,0,.16) 2px, transparent 2.6px);
+    background-size: 16px 16px;
     min-height: 100vh;
   }
-  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
-  h1 { font-size: 1.6rem; margin: 0 0 4px; }
-  p.sub { margin: 0 0 20px; color: var(--muted); }
-
-  #drop {
-    border: 2px dashed var(--border);
-    background: var(--card);
-    border-radius: 16px;
-    padding: 40px 16px;
-    text-align: center;
-    cursor: pointer;
-    transition: border-color .15s, background .15s;
-  }
-  #drop.over { border-color: var(--accent); background: #eff5ff; }
-  #drop strong { display: block; font-size: 1.1rem; margin-bottom: 6px; }
-  #drop span { color: var(--muted); font-size: .9rem; }
-
-  #status { margin: 16px 0; min-height: 22px; color: var(--muted); font-size: .95rem; }
-  .bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; margin-top: 8px; }
-  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
-
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
-  figure {
-    margin: 0; background: var(--card); border: 1px solid var(--border);
-    border-radius: 14px; padding: 10px; text-align: center;
-  }
-  figcaption { font-size: .8rem; color: var(--muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: .05em; }
-  figure img, figure canvas { max-width: 100%; max-height: 420px; border-radius: 8px; display: block; margin: 0 auto; }
-
-  .actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  button, .btn {
-    appearance: none; border: 0; background: var(--accent); color: #fff;
-    padding: 12px 20px; border-radius: 10px; font-size: 1rem; font-weight: 600; cursor: pointer;
-  }
-  button:hover { background: var(--accent-dark); }
-  button.secondary { background: #e5e7eb; color: var(--text); }
-  button.secondary:hover { background: #d1d5db; }
-  label.opt { display: flex; align-items: center; gap: 8px; font-size: .95rem; color: var(--muted); }
-  select { padding: 8px; border-radius: 8px; border: 1px solid var(--border); }
   [hidden] { display: none !important; }
-  footer { margin-top: 32px; font-size: .8rem; color: var(--muted); text-align: center; }
+  :focus-visible { outline: 4px solid var(--black); outline-offset: 3px; }
+
+  /* CMYK strip across the top, like the colour bar on a press sheet */
+  .strip { display: flex; height: 22px; border-bottom: var(--line) solid var(--black); }
+  .strip i { flex: 1; display: block; }
+  .strip i:nth-child(1) { background: var(--cyan); }
+  .strip i:nth-child(2) { background: var(--magenta); }
+  .strip i:nth-child(3) { background: var(--yellow); }
+  .strip i:nth-child(4) { background: var(--black); }
+  .strip i:nth-child(5) { background: var(--white); }
+
+  main { max-width: 1060px; margin: 0 auto; padding: 32px 18px 56px; }
+
+  /* Title: the one memorable thing. The colour plates start out of register and settle in. */
+  header { margin-bottom: 40px; }
+  h1 {
+    margin: 0;
+    font-family: var(--display);
+    font-weight: 400;
+    font-size: clamp(3.2rem, 14vw, 9rem);
+    line-height: .88;
+    color: var(--black);
+    text-shadow:
+      var(--ox) var(--oy) 0 var(--magenta),
+      calc(var(--ox) * 2) calc(var(--oy) * 2) 0 var(--yellow);
+    animation: register 1.1s cubic-bezier(.2,.9,.25,1) both;
+  }
+  @keyframes register {
+    from { --ox: -26px; --oy: 18px; }
+    to   { --ox: 5px;  --oy: 5px; }
+  }
+  .tag {
+    display: inline-block;
+    margin: 30px 0 0;
+    padding: 10px 18px 8px;
+    background: var(--black);
+    color: var(--white);
+    font-family: var(--display);
+    font-size: clamp(1.1rem, 4vw, 1.9rem);
+    transform: rotate(-1.5deg);
+    box-shadow: 6px 6px 0 var(--white);
+  }
+  .lede {
+    max-width: 34rem;
+    margin: 28px 0 0;
+    padding: 14px 18px;
+    background: var(--yellow);
+    border: var(--line) solid var(--black);
+    box-shadow: var(--hard);
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  /* Panels */
+  .panel {
+    position: relative;
+    background: var(--white);
+    border: var(--line) solid var(--black);
+    box-shadow: var(--hard);
+  }
+
+  /* Registration marks on the corners */
+  .reg {
+    position: absolute; width: 32px; height: 32px;
+    border: 3px solid var(--black); border-radius: 50%;
+    background: var(--white); z-index: 2; pointer-events: none;
+  }
+  .reg::before, .reg::after { content: ""; position: absolute; background: var(--black); }
+  .reg::before { left: 50%; top: -9px; bottom: -9px; width: 3px; transform: translateX(-50%); }
+  .reg::after  { top: 50%; left: -9px; right: -9px; height: 3px; transform: translateY(-50%); }
+  .reg.tl { top: -20px; left: -20px; }
+  .reg.tr { top: -20px; right: -20px; }
+  .reg.bl { bottom: -20px; left: -20px; }
+  .reg.br { bottom: -20px; right: -20px; }
+
+  /* Drop zone */
+  #drop {
+    display: block;
+    padding: 44px 24px 34px;
+    cursor: pointer;
+    background-image: repeating-linear-gradient(-45deg, transparent 0 14px, rgba(0,174,239,.12) 14px 28px);
+    transition: transform .12s ease, background-color .12s ease;
+  }
+  #drop.over { background-color: var(--yellow); transform: translate(-4px, -4px) rotate(-.6deg); }
+  #drop .big {
+    display: block;
+    font-family: var(--display);
+    font-size: clamp(1.7rem, 6vw, 3.2rem);
+    line-height: 1;
+    margin-bottom: 12px;
+  }
+  #drop .small { display: block; font-weight: 600; max-width: 32rem; line-height: 1.35; }
+  .pick {
+    display: inline-block; margin-top: 22px; padding: 14px 22px 12px;
+    background: var(--magenta); color: var(--white);
+    border: var(--line) solid var(--black); box-shadow: 6px 6px 0 var(--black);
+    font-family: var(--display); font-size: 1.1rem;
+    transition: transform .08s ease, box-shadow .08s ease;
+  }
+  #drop:hover .pick { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 var(--black); }
+
+  .steps {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    border-top: var(--line) solid var(--black);
+    list-style: none; margin: 0; padding: 0;
+  }
+  .steps li { padding: 14px 16px; font-weight: 600; line-height: 1.25; }
+  .steps li + li { border-left: var(--line) solid var(--black); }
+  .steps b { display: block; font-family: var(--display); font-size: 1.8rem; line-height: 1; margin-bottom: 4px; font-weight: 400; }
+  .steps li:nth-child(1) b { color: var(--cyan); -webkit-text-stroke: 2px var(--black); }
+  .steps li:nth-child(2) b { color: var(--magenta); -webkit-text-stroke: 2px var(--black); }
+  .steps li:nth-child(3) b { color: var(--yellow); -webkit-text-stroke: 2px var(--black); }
+  @media (max-width: 640px) {
+    .steps { grid-template-columns: 1fr; }
+    .steps li + li { border-left: 0; border-top: var(--line) solid var(--black); }
+  }
+
+  /* Status and progress */
+  #status {
+    margin-top: 30px; padding: 12px 16px;
+    background: var(--white); border: var(--line) solid var(--black);
+    box-shadow: 6px 6px 0 var(--black);
+    font-weight: 800;
+  }
+  #status:empty { display: none; }
+  #status.ok  { background: var(--yellow); }
+  #status.err { background: var(--magenta); color: var(--white); }
+  .bar {
+    height: 26px; margin-top: 14px; background: var(--white);
+    border: var(--line) solid var(--black); box-shadow: 6px 6px 0 var(--black);
+    overflow: hidden;
+  }
+  .bar > div {
+    height: 100%; width: 0;
+    background: repeating-linear-gradient(-45deg, var(--magenta) 0 12px, var(--black) 12px 24px);
+    background-size: 34px 34px;
+    transition: width .25s ease;
+    animation: slide .7s linear infinite;
+  }
+  @keyframes slide { to { background-position: 34px 0; } }
+
+  /* Results */
+  #results { margin-top: 44px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; }
+  @media (max-width: 700px) { .pair { grid-template-columns: 1fr; } }
+  .panel .head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 14px; border-bottom: var(--line) solid var(--black);
+    font-family: var(--display); font-size: 1.15rem;
+  }
+  .panel.before .head { background: var(--magenta); color: var(--white); }
+  .panel.after .head  { background: var(--yellow); }
+  .head small { font-family: var(--body); font-weight: 800; font-size: .9rem; }
+  .frame { padding: 14px; display: flex; align-items: center; justify-content: center; min-height: 220px; }
+  .frame.checker {
+    background-color: #fff;
+    background-image:
+      linear-gradient(45deg, #d6d6d6 25%, transparent 25%, transparent 75%, #d6d6d6 75%),
+      linear-gradient(45deg, #d6d6d6 25%, transparent 25%, transparent 75%, #d6d6d6 75%);
+    background-size: 22px 22px; background-position: 0 0, 11px 11px;
+  }
+  .frame img, .frame canvas {
+    display: block; max-width: 100%; max-height: 440px; height: auto;
+    border: 3px solid var(--black); background: var(--white);
+  }
+  .frame canvas { width: auto; }
+
+  /* Controls */
+  .controls {
+    margin-top: 40px; padding: 18px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px 18px;
+    align-items: end;
+  }
+  .field { display: flex; flex-direction: column; gap: 6px; font-weight: 800; font-size: .95rem; }
+  select, input[type="color"] {
+    width: 100%; height: 48px; padding: 0 10px;
+    border: 4px solid var(--black); border-radius: 0; background: var(--white);
+    font: inherit; font-weight: 600; color: var(--black);
+  }
+  input[type="color"] { padding: 3px; cursor: pointer; }
+  select:disabled { background: #e6e6e6; color: #555; cursor: not-allowed; }
+  .check { flex-direction: row; align-items: center; gap: 12px; height: 48px; cursor: pointer; }
+  .check input { width: 26px; height: 26px; accent-color: var(--magenta); cursor: pointer; }
+
+  .actions { margin-top: 34px; display: flex; gap: 20px; flex-wrap: wrap; }
+  .btn {
+    appearance: none; cursor: pointer;
+    padding: 16px 28px 14px;
+    border: var(--line) solid var(--black); border-radius: 0;
+    font-family: var(--display); font-size: 1.25rem; color: var(--black);
+    box-shadow: 7px 7px 0 var(--black);
+    transition: transform .08s ease, box-shadow .08s ease;
+  }
+  .btn:hover:not(:disabled) { transform: translate(-3px, -3px); box-shadow: 10px 10px 0 var(--black); }
+  .btn:active:not(:disabled) { transform: translate(7px, 7px); box-shadow: 0 0 0 var(--black); }
+  .btn:disabled { background: #d9d9d9; color: #666; cursor: not-allowed; box-shadow: 4px 4px 0 var(--black); }
+  .btn.go { background: var(--yellow); }
+  .btn.alt { background: var(--white); }
+
+  footer { margin-top: 64px; }
+  footer .strip { border: var(--line) solid var(--black); box-shadow: 6px 6px 0 var(--black); }
+  footer p {
+    margin: 22px 0 0; max-width: 42rem; padding: 12px 16px;
+    background: var(--white); border: var(--line) solid var(--black);
+    font-weight: 600; line-height: 1.4;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    h1, .bar > div { animation: none; }
+    #drop, .pick, .btn { transition: none; }
+  }
 </style>
 </head>
 <body>
+<div class="strip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+
 <main>
-  <h1>White Background Maker</h1>
-  <p class="sub">Drop a photo. Get it back on a clean white background. Everything runs on your device, with no uploads and no database.</p>
+  <header>
+    <h1>Sulaiman<br>Print</h1>
+    <div class="tag">Background remover</div>
+    <p class="lede">Drop a photo and get it back on clean white, ready to print. It all happens on your device, so nothing is uploaded.</p>
+  </header>
 
-  <div id="drop" tabindex="0" role="button" aria-label="Choose or drop an image">
-    <strong>Drag and drop an image here</strong>
-    <span>or click to choose a file (JPG, PNG, WebP). You can also paste with Ctrl+V.</span>
-    <input id="file" type="file" accept="image/*" multiple hidden>
-  </div>
+  <section class="panel" aria-label="Add an image">
+    <span class="reg tl"></span><span class="reg tr"></span><span class="reg bl"></span><span class="reg br"></span>
+    <div id="drop" tabindex="0" role="button" aria-label="Choose an image or drop one here">
+      <span class="big">Drop your image here</span>
+      <span class="small">JPG, PNG or WebP. You can also paste a copied image, or drop several at once.</span>
+      <span class="pick">Choose image</span>
+      <input id="file" type="file" accept="image/*" multiple hidden>
+    </div>
+    <ol class="steps">
+      <li><b>1</b>Drop your photo</li>
+      <li><b>2</b>The background is cut out</li>
+      <li><b>3</b>Download it on white</li>
+    </ol>
+  </section>
 
-  <div id="status"></div>
+  <div id="status" role="status" aria-live="polite"></div>
   <div class="bar" id="barWrap" hidden><div id="bar"></div></div>
 
-  <div id="results" hidden>
-    <div class="grid">
-      <figure><figcaption>Before</figcaption><img id="before" alt="Original image"></figure>
-      <figure><figcaption>After (white background)</figcaption><canvas id="after"></canvas></figure>
+  <section id="results" hidden aria-label="Result">
+    <div class="pair">
+      <div class="panel before">
+        <span class="reg tl"></span>
+        <div class="head">Before</div>
+        <div class="frame"><img id="before" alt="Your original image"></div>
+      </div>
+      <div class="panel after">
+        <span class="reg tr"></span>
+        <div class="head">After <small id="dims"></small></div>
+        <div class="frame" id="frame"><canvas id="after" aria-label="Your image on the new background"></canvas></div>
+      </div>
     </div>
-    <div class="actions">
-      <button id="download">Download image</button>
-      <button id="next" class="secondary" hidden>Next image</button>
-      <label class="opt">Format
+
+    <div class="panel controls">
+      <label class="field">Background
+        <select id="bg">
+          <option value="white" selected>White</option>
+          <option value="transparent">Transparent</option>
+          <option value="custom">Custom colour</option>
+        </select>
+      </label>
+      <label class="field" id="bgcolorWrap" hidden>Colour
+        <input type="color" id="bgcolor" value="#ffffff">
+      </label>
+      <label class="field">File type
         <select id="format">
           <option value="image/jpeg">JPG</option>
           <option value="image/png">PNG</option>
         </select>
       </label>
-      <label class="opt">Padding
+      <label class="field">Space around it
         <select id="pad">
           <option value="0">None</option>
           <option value="0.05" selected>Small</option>
@@ -102,13 +318,21 @@
           <option value="0.2">Large</option>
         </select>
       </label>
-      <label class="opt">
-        <input type="checkbox" id="square"> Square canvas
+      <label class="field check">
+        <input type="checkbox" id="square"> Make it square
       </label>
     </div>
-  </div>
 
-  <footer>Background removal runs in your browser using @imgly/background-removal. The first image downloads the AI model (one time), later ones are faster.</footer>
+    <div class="actions">
+      <button class="btn go" id="download">Download image</button>
+      <button class="btn alt" id="next" hidden>Next image</button>
+    </div>
+  </section>
+
+  <footer>
+    <div class="strip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <p>Nothing leaves your device and there is no database. The first image downloads the cut-out model once, so it takes a little longer. After that it is quick.</p>
+  </footer>
 </main>
 
 <script type="module">
@@ -117,26 +341,39 @@
   const $ = (id) => document.getElementById(id);
   const drop = $("drop"), fileInput = $("file"), statusEl = $("status");
   const barWrap = $("barWrap"), bar = $("bar");
-  const results = $("results"), before = $("before"), after = $("after");
-  const nextBtn = $("next");
+  const results = $("results"), before = $("before"), after = $("after"), frame = $("frame");
+  const nextBtn = $("next"), downloadBtn = $("download");
 
   let queue = [];
-  let cutout = null;      // ImageBitmap of the transparent cut-out
+  let cutout = null;       // ImageBitmap of the transparent cut-out
   let currentName = "image";
+  let beforeUrl = null;
 
-  const setStatus = (t) => (statusEl.textContent = t);
+  function setStatus(text, kind = "") {
+    statusEl.textContent = text;
+    statusEl.className = kind;
+  }
 
+  /* ---------- getting images in ---------- */
   drop.addEventListener("click", () => fileInput.click());
-  drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") fileInput.click(); });
+  drop.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
+  });
   fileInput.addEventListener("change", () => { handleFiles(fileInput.files); fileInput.value = ""; });
 
-  ["dragenter", "dragover"].forEach((ev) =>
-    drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
-  ["dragleave", "drop"].forEach((ev) =>
-    drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-  drop.addEventListener("drop", (e) => handleFiles(e.dataTransfer.files));
+  let dragDepth = 0;
+  window.addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; drop.classList.add("over"); });
+  window.addEventListener("dragleave", () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) drop.classList.remove("over");
+  });
   window.addEventListener("dragover", (e) => e.preventDefault());
-  window.addEventListener("drop", (e) => { if (e.target !== drop) e.preventDefault(); });
+  window.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    drop.classList.remove("over");
+    if (e.dataTransfer && e.dataTransfer.files) handleFiles(e.dataTransfer.files);
+  });
 
   window.addEventListener("paste", (e) => {
     const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
@@ -145,13 +382,17 @@
 
   function handleFiles(list) {
     const files = [...list].filter((f) => f.type.startsWith("image/"));
-    if (!files.length) { setStatus("That doesn't look like an image. Try a JPG, PNG or WebP."); return; }
+    if (!files.length) {
+      setStatus("That file is not an image. Choose a JPG, PNG or WebP.", "err");
+      return;
+    }
     queue = files;
     processNext();
   }
 
   nextBtn.addEventListener("click", processNext);
 
+  /* ---------- removing the background ---------- */
   async function processNext() {
     const file = queue.shift();
     if (!file) return;
@@ -159,52 +400,66 @@
     nextBtn.hidden = queue.length === 0;
     if (queue.length) nextBtn.textContent = `Next image (${queue.length} left)`;
 
-    before.src = URL.createObjectURL(file);
+    if (beforeUrl) URL.revokeObjectURL(beforeUrl);
+    beforeUrl = URL.createObjectURL(file);
+    before.src = beforeUrl;
+
     results.hidden = false;
-    $("download").disabled = true;
+    downloadBtn.disabled = true;
+    $("dims").textContent = "";
     barWrap.hidden = false;
     bar.style.width = "5%";
-    setStatus("Loading AI model and removing background...");
+    setStatus("Getting ready to cut out the background...");
 
     try {
       const blob = await removeBackground(file, {
         progress: (key, current, total) => {
           if (total) bar.style.width = Math.max(5, Math.round((current / total) * 90)) + "%";
-          if (key.startsWith("fetch")) setStatus("Downloading AI model (first time only)...");
-          else setStatus("Removing background...");
+          if (String(key).startsWith("fetch")) setStatus("Downloading the cut-out model. This only happens the first time.");
+          else setStatus("Cutting out the background...");
         },
       });
       cutout = await createImageBitmap(blob);
       bar.style.width = "100%";
       render();
-      setStatus("Done. Check the result, then download.");
-      $("download").disabled = false;
+      setStatus("Done. Check the result, then download it.", "ok");
+      downloadBtn.disabled = false;
     } catch (err) {
       console.error(err);
-      setStatus("Something went wrong: " + (err?.message || err) + ". Try a smaller image or refresh the page.");
+      setStatus("That image could not be processed (" + (err?.message || err) + "). Try a smaller image, or refresh the page and try again.", "err");
     } finally {
       setTimeout(() => (barWrap.hidden = true), 600);
     }
   }
 
-  // Draw the cut-out on white, cropped to the subject with optional padding.
+  /* ---------- drawing the result ---------- */
+  function currentFill() {
+    const choice = $("bg").value;
+    if (choice === "transparent") return null;
+    if (choice === "custom") return $("bgcolor").value;
+    return "#ffffff";
+  }
+
+  // Crop to the subject, add the chosen space around it, and paint it onto the background.
   function render() {
     if (!cutout) return;
     const pad = parseFloat($("pad").value);
     const square = $("square").checked;
 
-    // find subject bounds from alpha channel
     const probe = document.createElement("canvas");
     probe.width = cutout.width; probe.height = cutout.height;
     const pctx = probe.getContext("2d", { willReadFrequently: true });
     pctx.drawImage(cutout, 0, 0);
     const { data, width, height } = pctx.getImageData(0, 0, probe.width, probe.height);
+
     let minX = width, minY = height, maxX = 0, maxY = 0;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         if (data[(y * width + x) * 4 + 3] > 16) {
-          if (x < minX) minX = x; if (x > maxX) maxX = x;
-          if (y < minY) minY = y; if (y > maxY) maxY = y;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
         }
       }
     }
@@ -213,26 +468,45 @@
     const sw = maxX - minX + 1, sh = maxY - minY + 1;
     const margin = Math.round(Math.max(sw, sh) * pad);
     let cw = sw + margin * 2, ch = sh + margin * 2;
-    if (square) { cw = ch = Math.max(cw, ch); }
+    if (square) cw = ch = Math.max(cw, ch);
 
     after.width = cw; after.height = ch;
     const ctx = after.getContext("2d");
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, cw, ch);
+    ctx.clearRect(0, 0, cw, ch);
+    const fill = currentFill();
+    if (fill) { ctx.fillStyle = fill; ctx.fillRect(0, 0, cw, ch); }
     ctx.drawImage(cutout, minX, minY, sw, sh, Math.round((cw - sw) / 2), Math.round((ch - sh) / 2), sw, sh);
+    $("dims").textContent = `${cw} x ${ch} px`;
   }
 
+  function updateOptions() {
+    const choice = $("bg").value;
+    const transparent = choice === "transparent";
+    $("bgcolorWrap").hidden = choice !== "custom";
+    $("format").disabled = transparent;           // transparency needs PNG
+    if (transparent) $("format").value = "image/png";
+    frame.classList.toggle("checker", transparent);
+    render();
+  }
+
+  $("bg").addEventListener("change", updateOptions);
+  $("bgcolor").addEventListener("input", render);
   $("pad").addEventListener("change", render);
   $("square").addEventListener("change", render);
 
-  $("download").addEventListener("click", () => {
-    const type = $("format").value;
+  /* ---------- download ---------- */
+  downloadBtn.addEventListener("click", () => {
+    const transparent = $("bg").value === "transparent";
+    const type = transparent ? "image/png" : $("format").value;
     const ext = type === "image/png" ? "png" : "jpg";
     after.toBlob((blob) => {
+      if (!blob) { setStatus("The image could not be saved. Try again.", "err"); return; }
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `${currentName}-white-bg.${ext}`;
+      a.download = `${currentName}-sulaiman-print.${ext}`;
+      document.body.appendChild(a);
       a.click();
+      a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     }, type, 0.95);
   });
