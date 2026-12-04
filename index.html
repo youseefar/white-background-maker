@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>White Background Maker</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --text: #15181d;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-dark: #1d4ed8;
+    --border: #d9dde3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; color: var(--muted); }
+
+  #drop {
+    border: 2px dashed var(--border);
+    background: var(--card);
+    border-radius: 16px;
+    padding: 40px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  #drop.over { border-color: var(--accent); background: #eff5ff; }
+  #drop strong { display: block; font-size: 1.1rem; margin-bottom: 6px; }
+  #drop span { color: var(--muted); font-size: .9rem; }
+
+  #status { margin: 16px 0; min-height: 22px; color: var(--muted); font-size: .95rem; }
+  .bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  figure {
+    margin: 0; background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 10px; text-align: center;
+  }
+  figcaption { font-size: .8rem; color: var(--muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: .05em; }
+  figure img, figure canvas { max-width: 100%; max-height: 420px; border-radius: 8px; display: block; margin: 0 auto; }
+
+  .actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button, .btn {
+    appearance: none; border: 0; background: var(--accent); color: #fff;
+    padding: 12px 20px; border-radius: 10px; font-size: 1rem; font-weight: 600; cursor: pointer;
+  }
+  button:hover { background: var(--accent-dark); }
+  button.secondary { background: #e5e7eb; color: var(--text); }
+  button.secondary:hover { background: #d1d5db; }
+  label.opt { display: flex; align-items: center; gap: 8px; font-size: .95rem; color: var(--muted); }
+  select { padding: 8px; border-radius: 8px; border: 1px solid var(--border); }
+  [hidden] { display: none !important; }
+  footer { margin-top: 32px; font-size: .8rem; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>White Background Maker</h1>
+  <p class="sub">Drop a photo. Get it back on a clean white background. Everything runs on your device, with no uploads and no database.</p>
+
+  <div id="drop" tabindex="0" role="button" aria-label="Choose or drop an image">
+    <strong>Drag and drop an image here</strong>
+    <span>or click to choose a file (JPG, PNG, WebP). You can also paste with Ctrl+V.</span>
+    <input id="file" type="file" accept="image/*" multiple hidden>
+  </div>
+
+  <div id="status"></div>
+  <div class="bar" id="barWrap" hidden><div id="bar"></div></div>
+
+  <div id="results" hidden>
+    <div class="grid">
+      <figure><figcaption>Before</figcaption><img id="before" alt="Original image"></figure>
+      <figure><figcaption>After (white background)</figcaption><canvas id="after"></canvas></figure>
+    </div>
+    <div class="actions">
+      <button id="download">Download image</button>
+      <button id="next" class="secondary" hidden>Next image</button>
+      <label class="opt">Format
+        <select id="format">
+          <option value="image/jpeg">JPG</option>
+          <option value="image/png">PNG</option>
+        </select>
+      </label>
+      <label class="opt">Padding
+        <select id="pad">
+          <option value="0">None</option>
+          <option value="0.05" selected>Small</option>
+          <option value="0.1">Medium</option>
+          <option value="0.2">Large</option>
+        </select>
+      </label>
+      <label class="opt">
+        <input type="checkbox" id="square"> Square canvas
+      </label>
+    </div>
+  </div>
+
+  <footer>Background removal runs in your browser using @imgly/background-removal. The first image downloads the AI model (one time), later ones are faster.</footer>
+</main>
+
+<script type="module">
+  import { removeBackground } from "https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm";
+
+  const $ = (id) => document.getElementById(id);
+  const drop = $("drop"), fileInput = $("file"), statusEl = $("status");
+  const barWrap = $("barWrap"), bar = $("bar");
+  const results = $("results"), before = $("before"), after = $("after");
+  const nextBtn = $("next");
+
+  let queue = [];
+  let cutout = null;      // ImageBitmap of the transparent cut-out
+  let currentName = "image";
+
+  const setStatus = (t) => (statusEl.textContent = t);
+
+  drop.addEventListener("click", () => fileInput.click());
+  drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") fileInput.click(); });
+  fileInput.addEventListener("change", () => { handleFiles(fileInput.files); fileInput.value = ""; });
+
+  ["dragenter", "dragover"].forEach((ev) =>
+    drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((ev) =>
+    drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", (e) => handleFiles(e.dataTransfer.files));
+  window.addEventListener("dragover", (e) => e.preventDefault());
+  window.addEventListener("drop", (e) => { if (e.target !== drop) e.preventDefault(); });
+
+  window.addEventListener("paste", (e) => {
+    const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
+    if (files.length) handleFiles(files);
+  });
+
+  function handleFiles(list) {
+    const files = [...list].filter((f) => f.type.startsWith("image/"));
+    if (!files.length) { setStatus("That doesn't look like an image. Try a JPG, PNG or WebP."); return; }
+    queue = files;
+    processNext();
+  }
+
+  nextBtn.addEventListener("click", processNext);
+
+  async function processNext() {
+    const file = queue.shift();
+    if (!file) return;
+    currentName = file.name.replace(/\.[^.]+$/, "") || "image";
+    nextBtn.hidden = queue.length === 0;
+    if (queue.length) nextBtn.textContent = `Next image (${queue.length} left)`;
+
+    before.src = URL.createObjectURL(file);
+    results.hidden = false;
+    $("download").disabled = true;
+    barWrap.hidden = false;
+    bar.style.width = "5%";
+    setStatus("Loading AI model and removing background...");
+
+    try {
+      const blob = await removeBackground(file, {
+        progress: (key, current, total) => {
+          if (total) bar.style.width = Math.max(5, Math.round((current / total) * 90)) + "%";
+          if (key.startsWith("fetch")) setStatus("Downloading AI model (first time only)...");
+          else setStatus("Removing background...");
+        },
+      });
+      cutout = await createImageBitmap(blob);
+      bar.style.width = "100%";
+      render();
+      setStatus("Done. Check the result, then download.");
+      $("download").disabled = false;
+    } catch (err) {
+      console.error(err);
+      setStatus("Something went wrong: " + (err?.message || err) + ". Try a smaller image or refresh the page.");
+    } finally {
+      setTimeout(() => (barWrap.hidden = true), 600);
+    }
+  }
+
+  // Draw the cut-out on white, cropped to the subject with optional padding.
+  function render() {
+    if (!cutout) return;
+    const pad = parseFloat($("pad").value);
+    const square = $("square").checked;
+
+    // find subject bounds from alpha channel
+    const probe = document.createElement("canvas");
+    probe.width = cutout.width; probe.height = cutout.height;
+    const pctx = probe.getContext("2d", { willReadFrequently: true });
+    pctx.drawImage(cutout, 0, 0);
+    const { data, width, height } = pctx.getImageData(0, 0, probe.width, probe.height);
+    let minX = width, minY = height, maxX = 0, maxY = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (data[(y * width + x) * 4 + 3] > 16) {
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX <= minX || maxY <= minY) { minX = 0; minY = 0; maxX = width - 1; maxY = height - 1; }
+
+    const sw = maxX - minX + 1, sh = maxY - minY + 1;
+    const margin = Math.round(Math.max(sw, sh) * pad);
+    let cw = sw + margin * 2, ch = sh + margin * 2;
+    if (square) { cw = ch = Math.max(cw, ch); }
+
+    after.width = cw; after.height = ch;
+    const ctx = after.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.drawImage(cutout, minX, minY, sw, sh, Math.round((cw - sw) / 2), Math.round((ch - sh) / 2), sw, sh);
+  }
+
+  $("pad").addEventListener("change", render);
+  $("square").addEventListener("change", render);
+
+  $("download").addEventListener("click", () => {
+    const type = $("format").value;
+    const ext = type === "image/png" ? "png" : "jpg";
+    after.toBlob((blob) => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${currentName}-white-bg.${ext}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }, type, 0.95);
+  });
+</script>
+</body>
+</html>
