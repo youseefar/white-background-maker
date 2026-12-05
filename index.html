@@ -304,6 +304,13 @@
       <label class="field" id="bgcolorWrap" hidden>Colour
         <input type="color" id="bgcolor" value="#ffffff">
       </label>
+      <label class="field">Speed
+        <select id="speed">
+          <option value="small" selected>Fast</option>
+          <option value="medium">Balanced</option>
+          <option value="large">Best edges (slow)</option>
+        </select>
+      </label>
       <label class="field">File type
         <select id="format">
           <option value="image/jpeg">JPG</option>
@@ -331,7 +338,7 @@
 
   <footer>
     <div class="strip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-    <p>Nothing leaves your device and there is no database. The first image downloads the cut-out model once, so it takes a little longer. After that it is quick.</p>
+    <p>Nothing leaves your device and there is no database. The cut-out model loads once in the background, so the first image can take a little longer. Pick Best edges only when you need fine detail like hair.</p>
   </footer>
 </main>
 
@@ -348,6 +355,49 @@
   let cutout = null;       // ImageBitmap of the transparent cut-out
   let currentName = "image";
   let beforeUrl = null;
+  let bounds = null;       // subject box in the cut-out, found once per image
+  const MAX_SIDE = 2048;   // bigger photos are shrunk first, which is the biggest speed-up
+  const hasGpu = "gpu" in navigator;
+
+  // Shrink very large photos before the model sees them.
+  async function shrink(file) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const long = Math.max(bmp.width, bmp.height);
+      if (long <= MAX_SIDE) { bmp.close?.(); return file; }
+      const k = MAX_SIDE / long;
+      const c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      bmp.close?.();
+      return await new Promise((res) => c.toBlob((b) => res(b || file), "image/png"));
+    } catch (e) { return file; }
+  }
+
+  // Run the model; try the graphics chip first, fall back to the processor.
+  async function cutOut(input, onProgress) {
+    const model = $("speed").value;
+    const base = { model, progress: onProgress };
+    if (hasGpu) {
+      try { return await removeBackground(input, { ...base, device: "gpu" }); }
+      catch (e) { console.warn("GPU run failed, using CPU", e); }
+    }
+    return await removeBackground(input, { ...base, device: "cpu" });
+  }
+
+  // Load the model in the background so the first real image does not wait for it.
+  let warm = null;
+  function warmUp() {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const x = c.getContext("2d"); x.fillStyle = "#888"; x.fillRect(16, 16, 32, 32);
+    warm = new Promise((res) => c.toBlob(res, "image/png"))
+      .then((b) => cutOut(b, () => {}))
+      .catch(() => {});
+  }
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 800));
+  idle(warmUp);
+  $("speed").addEventListener("change", () => { warm = null; idle(warmUp); });
 
   function setStatus(text, kind = "") {
     statusEl.textContent = text;
@@ -412,14 +462,16 @@
     setStatus("Getting ready to cut out the background...");
 
     try {
-      const blob = await removeBackground(file, {
-        progress: (key, current, total) => {
-          if (total) bar.style.width = Math.max(5, Math.round((current / total) * 90)) + "%";
-          if (String(key).startsWith("fetch")) setStatus("Downloading the cut-out model. This only happens the first time.");
-          else setStatus("Cutting out the background...");
-        },
+      if (warm) { setStatus("Loading the cut-out model. This only happens the first time."); await warm; }
+      const input = await shrink(file);
+      setStatus("Cutting out the background...");
+      const blob = await cutOut(input, (key, current, total) => {
+        if (total) bar.style.width = Math.max(5, Math.round((current / total) * 90)) + "%";
+        if (String(key).startsWith("fetch")) setStatus("Downloading the cut-out model. This only happens the first time.");
+        else setStatus("Cutting out the background...");
       });
       cutout = await createImageBitmap(blob);
+      bounds = null;
       bar.style.width = "100%";
       render();
       setStatus("Done. Check the result, then download it.", "ok");
@@ -446,24 +498,28 @@
     const pad = parseFloat($("pad").value);
     const square = $("square").checked;
 
-    const probe = document.createElement("canvas");
-    probe.width = cutout.width; probe.height = cutout.height;
-    const pctx = probe.getContext("2d", { willReadFrequently: true });
-    pctx.drawImage(cutout, 0, 0);
-    const { data, width, height } = pctx.getImageData(0, 0, probe.width, probe.height);
-
-    let minX = width, minY = height, maxX = 0, maxY = 0;
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        if (data[(y * width + x) * 4 + 3] > 16) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
+    if (!bounds) {
+      const probe = document.createElement("canvas");
+      probe.width = cutout.width; probe.height = cutout.height;
+      const pctx = probe.getContext("2d", { willReadFrequently: true });
+      pctx.drawImage(cutout, 0, 0);
+      const { data, width, height } = pctx.getImageData(0, 0, probe.width, probe.height);
+      let x0 = width, y0 = height, x1 = 0, y1 = 0;
+      for (let y = 0; y < height; y++) {
+        const row = y * width * 4 + 3;
+        for (let x = 0; x < width; x++) {
+          if (data[row + x * 4] > 16) {
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+          }
         }
       }
+      if (x1 <= x0 || y1 <= y0) { x0 = 0; y0 = 0; x1 = width - 1; y1 = height - 1; }
+      bounds = { minX: x0, minY: y0, maxX: x1, maxY: y1 };
     }
-    if (maxX <= minX || maxY <= minY) { minX = 0; minY = 0; maxX = width - 1; maxY = height - 1; }
+    const { minX, minY, maxX, maxY } = bounds;
 
     const sw = maxX - minX + 1, sh = maxY - minY + 1;
     const margin = Math.round(Math.max(sw, sh) * pad);
